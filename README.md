@@ -61,7 +61,7 @@ Docker users run the same commands with `docker compose`. The web interface answ
 | Web interface | `docker.io/getmatinee/matinee-web`, `ghcr.io/getmatinee/matinee-web` |
 | Patched FFmpeg alone | `docker.io/getmatinee/matinee-ffmpeg`, `ghcr.io/getmatinee/matinee-ffmpeg` |
 
-Every image is built for amd64 and arm64 and tagged with its release, with the release and the build date such as `2.3.0-20261207`, and with `latest`. The images are rebuilt every Monday from the newest release, which moves the release tag and `latest` to an image with the current packages of its base. The Compose files pull the release `MATINEE_VERSION` in `.env` names, `2.3.0` by default.
+Every image is built for amd64 and arm64 and tagged with its release, with the release and the build date such as `2.3.0-20261207`, and with `latest`. The server and web images built from `main` between two releases carry the tag `edge` and are meant for testing. The images are rebuilt every Monday from the newest release, which moves the release tag and `latest` to an image with the current packages of its base. The Compose files pull the release `MATINEE_VERSION` in `.env` names, `2.3.0` by default.
 
 To build the server and web images from source instead:
 
