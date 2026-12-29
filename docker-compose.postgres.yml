@@ -1,0 +1,35 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Overlay that switches either stack from embedded SQLite to PostgreSQL. Pass it as the last -f file
+
+name: matinee
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: matinee_postgres
+    environment:
+      POSTGRES_USER: matinee
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: matinee
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U matinee -d matinee"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    environment:
+      DATABASE_URL: postgres://matinee:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/matinee?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

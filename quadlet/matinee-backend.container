@@ -1,0 +1,58 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Backend container as a systemd service for rootless Podman Quadlet
+
+[Unit]
+Description=Matinee backend (API + transcoder)
+# The optional PostgreSQL backend needs these two lines and the DATABASE_URL further down
+# Requires=matinee-db.service
+# After=matinee-db.service
+
+[Container]
+ContainerName=matinee-backend
+StopTimeout=75
+Image=docker.io/getmatinee/matinee-server:2.3.0
+Network=matinee.network
+PublishPort=8080:8080
+Volume=matinee-data.volume:/data
+# Absolute host path to your media library
+Volume=/mnt/media:/media:ro
+# For PostgreSQL, install the matinee-db units, enable the Requires and After lines above and use this URL instead
+# Environment=DATABASE_URL=postgres://matinee:PASSWORD@matinee-db:5432/matinee?sslmode=disable
+Environment=DATABASE_URL=sqlite:///data/matinee.db
+Environment=PORT=8080
+Environment=MEDIA_PATH=/media
+Environment=HLS_CACHE_PATH=/data/hls
+Environment=METADATA_CACHE_PATH=/data/metadata
+Environment=BRANDING_PATH=/data/branding
+Environment=PLUGINS_PATH=/data/plugins
+# Trusting the pod network trusts everyone who reaches PublishPort, so bind it to 127.0.0.1 or firewall it to the proxy
+#Environment=TRUSTED_PROXIES=127.0.0.1,::1,10.89.0.0/24
+Environment=CORS_ORIGIN=*
+# Generate a real secret with openssl rand -hex 32 and chmod 600 this file
+Environment=JWT_SECRET=change-me-openssl-rand-hex-32
+# Read-only media on an SELinux host must not be relabeled
+SecurityLabelDisable=true
+# NVIDIA NVENC for rootless Podman via CDI, after the nvidia-ctk host step in https://github.com/getmatinee/matinee/blob/main/docs/GPU.md
+# AddDevice=nvidia.com/gpu=all
+#
+# Intel Quick Sync or AMD VAAPI names one render node so a mixed host keeps its NVIDIA one, and keeps the caller's groups
+# AddDevice=/dev/dri/renderD128
+# GroupAdd=keep-groups
+
+# The runtime image ships neither curl nor wget, so bash opens the socket itself. The endpoint answers 200 only while the database responds
+HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -n1 <&3 | grep -q " 200 "'
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=60s
+
+[Service]
+TimeoutStopSec=90s
+Restart=always
+
+[Install]
+WantedBy=default.target

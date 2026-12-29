@@ -1,0 +1,100 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Production stack with named volumes owned by uid 1000 and read-only media. https://github.com/getmatinee/matinee/blob/main/docs/DEPLOYMENT.md covers rootless Podman with Quadlet
+
+name: matinee
+
+services:
+  backend:
+    stop_grace_period: 75s
+    image: docker.io/getmatinee/matinee-server:${MATINEE_VERSION:-2.3.0}
+    container_name: matinee_backend
+    environment:
+      # Embedded SQLite on the backend_data volume. The docker-compose.postgres.yml overlay switches to PostgreSQL
+      DATABASE_URL: sqlite:///data/matinee.db
+      PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32) in your .env}
+      MEDIA_PATH: /media
+      # Bearer-token auth, so allow-all is safe. Set your public origin behind a proxy
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      # Behind an unlisted reverse proxy every client shares one address and one rate-limit budget
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      HLS_CACHE_PATH: /data/hls
+      METADATA_CACHE_PATH: /data/metadata
+      BRANDING_PATH: /data/branding
+      PLUGINS_PATH: /data/plugins
+      DOWNLOAD_MAX_CONCURRENT: ${DOWNLOAD_MAX_CONCURRENT:-}
+      DOWNLOAD_AUDIO_MAX_CONCURRENT: ${DOWNLOAD_AUDIO_MAX_CONCURRENT:-}
+      TRANSCODE_HLS_AUDIO_COPY: ${TRANSCODE_HLS_AUDIO_COPY:-true}
+      SESSION_IDLE_TIMEOUT_MIN: ${SESSION_IDLE_TIMEOUT_MIN:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      - ${MEDIA_HOST_PATH:?set MEDIA_HOST_PATH to your media library path}:/media:ro
+      - backend_data:/data
+    # Read-only media on an SELinux host, with relabeling disabled so podman never touches the source tree
+    security_opt:
+      - label=disable
+    # NVIDIA NVENC on rootless Podman via CDI, after the nvidia-ctk host step in https://github.com/getmatinee/matinee/blob/main/docs/GPU.md
+    # devices:
+    #   - nvidia.com/gpu=all
+    #
+    # The same on Docker, together with NVIDIA_VISIBLE_DEVICES and NVIDIA_DRIVER_CAPABILITIES in the environment above
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu, video]
+    #
+    # Intel Quick Sync and AMD VAAPI on rootless Podman need the render node and the caller's groups, since the container runs as uid 1000
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - keep-groups
+    #
+    # Docker and rootful Podman name the render group, which stat -c '%g' /dev/dri/renderD128 prints
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "104"
+    #
+    # Older Intel parts that libva maps to i965 rather than iHD
+    # environment:
+    #   LIBVA_DRIVER_NAME: i965
+
+    # The runtime image ships neither curl nor wget, so bash opens the socket itself. The endpoint answers 200 only while the database responds
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /api/health HTTP/1.0\r\n\r\n" >&3 && head -n1 <&3 | grep -q " 200 "
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+  frontend:
+    image: docker.io/getmatinee/matinee-web:${MATINEE_VERSION:-2.3.0}
+    container_name: matinee_frontend
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  backend_data:

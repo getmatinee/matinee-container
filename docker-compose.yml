@@ -1,52 +1,80 @@
-services:
-  postgres:
-    image: postgres:15.7-alpine3.19
-    container_name: goflix_postgres
-    environment:
-      POSTGRES_USER: goflix
-      POSTGRES_PASSWORD: goflix
-      POSTGRES_DB: goflix
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U goflix"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Quickstart stack with named volumes and permissive defaults, pulling the published server and web images
 
+name: matinee
+
+services:
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: goflix_backend
+    stop_grace_period: 75s
+    image: docker.io/getmatinee/matinee-server:${MATINEE_VERSION:-2.3.0}
+    container_name: matinee_backend
     environment:
-      DATABASE_URL: postgres://goflix:goflix@postgres:5432/goflix?sslmode=disable
+      # Embedded SQLite on the backend_data volume. The docker-compose.postgres.yml overlay switches to PostgreSQL
+      DATABASE_URL: sqlite:///data/matinee.db
       PORT: 8080
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32) in your .env}
       MEDIA_PATH: /media
-      CORS_ORIGIN: http://localhost:3000
-      DEBUG: true
-      WRITE_NFO_METADATA: true
-      TRANSCODER_PATH: ${TRANSCODER_PATH:-ffmpeg}
+      # Any origin is safe to allow because auth uses bearer tokens. A comma-separated origin list locks it down
+      # CORS_ORIGIN: https://my-matinee.com
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      # Proxies whose X-Forwarded-For names the real client. A value replaces the loopback default instead of extending it
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      HLS_CACHE_PATH: /data/hls
+      METADATA_CACHE_PATH: /data/metadata
+      BRANDING_PATH: /data/branding
+      PLUGINS_PATH: /data/plugins
+      # Offline download renders that run in parallel, and DOWNLOAD_CACHE_MAX_GB caps their cache at 20 GB by default
+      DOWNLOAD_MAX_CONCURRENT: ${DOWNLOAD_MAX_CONCURRENT:-}
+      DOWNLOAD_AUDIO_MAX_CONCURRENT: ${DOWNLOAD_AUDIO_MAX_CONCURRENT:-}
+      TRANSCODE_HLS_AUDIO_COPY: ${TRANSCODE_HLS_AUDIO_COPY:-true}
+      # Minutes a paused HLS session may idle before its cache is reaped. Playback recreates it on resume
+      SESSION_IDLE_TIMEOUT_MIN: ${SESSION_IDLE_TIMEOUT_MIN:-}
     ports:
       - "8080:8080"
     volumes:
-      - ./media:/media:ro
-    depends_on:
-      postgres:
-        condition: service_healthy
+      - ${MEDIA_HOST_PATH:-./media}:/media:ro
+      - backend_data:/data
+    # Read-only media on an SELinux host, with relabeling disabled so podman never touches the source tree
+    security_opt:
+      - label=disable
+    # NVIDIA NVENC on rootless Podman via CDI, detected at start with a software fallback, host setup in https://github.com/getmatinee/matinee/blob/main/docs/GPU.md
+    # devices:
+    #   - nvidia.com/gpu=all
+    #
+    # The same on Docker, together with NVIDIA_VISIBLE_DEVICES and NVIDIA_DRIVER_CAPABILITIES in the environment above
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu, video]
+    #
+    # Intel Quick Sync and AMD VAAPI on rootless Podman need the render node and the caller's groups, since the container runs as uid 1000
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - keep-groups
+    #
+    # Docker and rootful Podman name the render group, which stat -c '%g' /dev/dri/renderD128 prints
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "104"
+    #
+    # Older Intel parts that libva maps to i965 rather than iHD
+    # environment:
+    #   LIBVA_DRIVER_NAME: i965
     restart: unless-stopped
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: goflix_frontend
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8080/api
-      NEXT_PUBLIC_DEBUG: true
+    image: docker.io/getmatinee/matinee-web:${MATINEE_VERSION:-2.3.0}
+    container_name: matinee_frontend
+    # The browser discovers the API on its own, port 3000 talks to port 8080 and any other port uses same-origin
     ports:
       - "3000:3000"
     depends_on:
@@ -54,5 +82,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres_data:
-
+  backend_data:

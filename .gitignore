@@ -1,44 +1,5 @@
-# Environment files
 .env
-.env.local
-.env*.local
-
-# Go
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-*.test
-*.out
-go.work
-
-# Frontend
-node_modules/
-.next/
-out/
-dist/
-build/
-
-# IDE
+*.log
+.DS_Store
 .idea/
 .vscode/
-*.swp
-*.swo
-*~
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs
-*.log
-logs/
-
-# Media (don't commit actual media files)
-/media/*
-!/media/.gitkeep
-
-# Database
-*.db
-*.sqlite

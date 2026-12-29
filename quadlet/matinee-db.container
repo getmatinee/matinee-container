@@ -1,0 +1,29 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Optional PostgreSQL backend as a systemd service. The default install runs on embedded SQLite without it
+
+[Unit]
+Description=Matinee PostgreSQL
+After=network-online.target
+
+[Container]
+ContainerName=matinee-db
+Image=docker.io/postgres:18-alpine
+Network=matinee.network
+Volume=matinee-db.volume:/var/lib/postgresql
+Environment=POSTGRES_USER=matinee
+Environment=POSTGRES_DB=matinee
+# The DATABASE_URL in matinee-backend.container embeds this password, so change both together
+Environment=POSTGRES_PASSWORD=
+HealthCmd=pg_isready -h 127.0.0.1 -U matinee -d matinee
+HealthInterval=10s
+HealthRetries=5
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

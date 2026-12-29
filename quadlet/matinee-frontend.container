@@ -1,0 +1,28 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Web interface container as a systemd service
+
+[Unit]
+Description=Matinee frontend (web UI)
+Requires=matinee-backend.service
+After=matinee-backend.service
+
+[Container]
+ContainerName=matinee-frontend
+Image=docker.io/getmatinee/matinee-web:2.3.0
+Network=matinee.network
+PublishPort=3000:3000
+HealthCmd=wget -q --spider http://127.0.0.1:3000/
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=15s
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
