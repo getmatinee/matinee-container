@@ -16,7 +16,7 @@ Network=matinee.network
 Volume=matinee-db.volume:/var/lib/postgresql
 Environment=POSTGRES_USER=matinee
 Environment=POSTGRES_DB=matinee
-# The DATABASE_URL in matinee-backend.container embeds this password, so change both together
+# Set it in matinee-db.container.d/local.conf. The DATABASE_URL of the backend embeds it, so change both together
 Environment=POSTGRES_PASSWORD=
 HealthCmd=pg_isready -h 127.0.0.1 -U matinee -d matinee
 HealthInterval=10s

@@ -3,7 +3,7 @@
 # License: AGPL-3.0-or-later
 # https://github.com/getmatinee/matinee
 #
-# Backend container as a systemd service for rootless Podman Quadlet
+# Backend container as a systemd service for rootless Podman Quadlet. Add own values please into matinee-backend.container.d/local.conf
 
 [Unit]
 Description=Matinee backend (API + transcoder)
@@ -20,7 +20,7 @@ PublishPort=8080:8080
 Volume=matinee-data.volume:/data
 # Absolute host path to your media library
 Volume=/mnt/media:/media:ro
-# For PostgreSQL, install the matinee-db units, enable the Requires and After lines above and use this URL instead
+# PostgreSQL needs the matinee-db units, the Requires and After lines above and this URL
 # Environment=DATABASE_URL=postgres://matinee:PASSWORD@matinee-db:5432/matinee?sslmode=disable
 Environment=DATABASE_URL=sqlite:///data/matinee.db
 Environment=PORT=8080
@@ -30,9 +30,9 @@ Environment=METADATA_CACHE_PATH=/data/metadata
 Environment=BRANDING_PATH=/data/branding
 Environment=PLUGINS_PATH=/data/plugins
 # Trusting the pod network trusts everyone who reaches PublishPort, so bind it to 127.0.0.1 or firewall it to the proxy
-#Environment=TRUSTED_PROXIES=127.0.0.1,::1,10.89.0.0/24
+#Environment=TRUSTED_PROXIES=127.0.0.1,::1,10.89.100.0/24
 Environment=CORS_ORIGIN=*
-# Generate a real secret with openssl rand -hex 32 and chmod 600 this file
+# The backend refuses this placeholder. Set the output of openssl rand -hex 32 in local.conf and chmod 600 that file
 Environment=JWT_SECRET=change-me-openssl-rand-hex-32
 # Read-only media on an SELinux host must not be relabeled
 SecurityLabelDisable=true
