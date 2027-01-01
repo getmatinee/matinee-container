@@ -7,3 +7,4 @@
 
 [Network]
 NetworkName=matinee
+Subnet=10.89.100.0/24
